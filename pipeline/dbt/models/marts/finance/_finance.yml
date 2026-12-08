@@ -1,0 +1,111 @@
+version: 2
+
+# Estados financieros (guía, 8.1 y anexo B). Fuente única: la balanza (fct_trial_balance), que sale de JDT1 + OACT.
+# Moneda local: MXN en FASA, USD en FGI. *_usd: moneda de sistema de SAP (tipo de cambio de cada asiento).
+
+models:
+  - name: fct_trial_balance
+    description: >
+      Monthly trial balance by entity and postable account: opening balance, debits, credits and closing balance, in local
+      currency and USD. Debit-minus-credit sign. Cumulative from the first SAP entry of each company; the last month
+      matches the current SAP account balance (OACT).
+      Balanza de comprobación mensual por entidad y cuenta afectable: saldo inicial, cargos, abonos y saldo final, en moneda
+      local y USD. Signo debe menos haber. Acumulada desde el primer asiento de cada empresa en SAP; el último mes cuadra con
+      el saldo actual de la cuenta en SAP (OACT).
+    columns:
+      - name: trial_balance_key
+        description: Entity | account | month / Entidad | cuenta | mes
+        tests: [unique, not_null]
+      - name: entity
+        description: Company, FASA or FGI / Empresa, FASA o FGI
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['FASA', 'FGI']}}
+      - name: posting_month
+        description: First day of the month / Primer día del mes
+        tests: [not_null]
+      - name: account_code
+        description: SAP account code / Código de cuenta en SAP
+        tests: [not_null]
+      - name: account_name
+        description: Account name / Nombre de la cuenta
+      - name: group_mask
+        description: Account group 1 to 8 / Grupo de la cuenta, 1 a 8
+      - name: local_currency
+        description: Local currency of the entity / Moneda local de la entidad
+      - name: opening_balance_local
+        description: Balance at the start of the month, local currency / Saldo al inicio del mes, moneda local
+      - name: debit_local
+        description: Debits of the month, local currency / Cargos del mes, moneda local
+      - name: credit_local
+        description: Credits of the month, local currency / Abonos del mes, moneda local
+      - name: net_change_local
+        description: Debits minus credits of the month, local currency / Cargos menos abonos del mes, moneda local
+      - name: closing_balance_local
+        description: Balance at the end of the month, local currency / Saldo al cierre del mes, moneda local
+      - name: closing_balance_usd
+        description: Balance at the end of the month, USD / Saldo al cierre del mes, USD
+
+  - name: fct_income_statement_monthly
+    description: >
+      Monthly income statement by entity and account (groups 4 to 8), excluding year-end closing entries. Presentation
+      sign: revenue positive, costs and expenses negative. Same logic as SAP view XBXP_DASHBOARD_EDORESULTADOS.
+      Estado de resultados mensual por entidad y cuenta (grupos 4 a 8), sin asientos de cierre de ejercicio. Signo de
+      presentación: ingresos positivos, costos y gastos negativos. Misma lógica que la vista XBXP_DASHBOARD_EDORESULTADOS de SAP.
+    columns:
+      - name: income_statement_key
+        description: Entity | account | month / Entidad | cuenta | mes
+        tests: [unique, not_null]
+      - name: entity
+        description: Company, FASA or FGI / Empresa, FASA o FGI
+        tests: [not_null]
+      - name: posting_month
+        description: First day of the month / Primer día del mes
+        tests: [not_null]
+      - name: account_code
+        description: SAP account code / Código de cuenta en SAP
+      - name: group_name_es
+        description: Grupo (Ingresos, Costo de ventas, Gastos, Financieros, Otros ingresos y egresos)
+      - name: group_name_en
+        description: Group (Revenue, Cost of sales, Expenses, Financing, Other revenues and expenses)
+      - name: level_2_title
+        description: Level 2 of the catalog / Nivel 2 del catálogo
+      - name: level_3_subtitle
+        description: Level 3 of the catalog / Nivel 3 del catálogo
+      - name: amount_local
+        description: >
+          Amount in local currency, presentation sign (revenue positive, costs and expenses negative).
+          Importe en moneda local, con signo de presentación (ingresos positivos, costos y gastos negativos).
+      - name: amount_usd
+        description: >
+          Amount in USD, presentation sign (revenue positive, costs and expenses negative).
+          Importe en USD, con signo de presentación (ingresos positivos, costos y gastos negativos).
+
+  - name: fct_balance_sheet_monthly
+    description: >
+      Monthly balance sheet by entity: cumulative balance of groups 1 to 3 at month end, plus the not-yet-closed result
+      (current year and prior years) as equity lines, so assets = liabilities + equity. USD amounts are at each entry's
+      rate, not at the closing rate.
+      Balance general mensual por entidad: saldo acumulado de los grupos 1 a 3 al cierre del mes, más el resultado aún no
+      cerrado (del ejercicio y de ejercicios anteriores) como renglones de capital, para que activo = pasivo + capital. Los
+      importes en USD están al tipo de cambio de cada asiento, no al de cierre.
+    columns:
+      - name: balance_sheet_key
+        description: Entity | account or line type | month / Entidad | cuenta o tipo de renglón | mes
+        tests: [unique, not_null]
+      - name: entity
+        description: Company, FASA or FGI / Empresa, FASA o FGI
+        tests: [not_null]
+      - name: posting_month
+        description: Month; balances are at its last day / Mes; los saldos son a su último día
+        tests: [not_null]
+      - name: line_type
+        description: account, current_year_result or prior_years_result / account (cuenta), current_year_result (resultado del ejercicio) o prior_years_result (resultados anteriores sin cerrar)
+        tests:
+          - accepted_values: {arguments: {values: ['account', 'current_year_result', 'prior_years_result']}}
+      - name: balance_local
+        description: Balance, debit minus credit, local currency / Saldo, debe menos haber, moneda local
+      - name: presentation_local
+        description: Balance with assets, liabilities and equity positive, local currency / Saldo con activo, pasivo y capital positivos, moneda local
+      - name: presentation_usd
+        description: Balance with assets, liabilities and equity positive, USD / Saldo con activo, pasivo y capital positivos, USD

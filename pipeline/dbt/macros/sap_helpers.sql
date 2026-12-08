@@ -27,6 +27,11 @@
     end
 {%- endmacro %}
 
+{# Moneda local según la columna entity (FASA -> MXN, FGI -> USD), desde var('local_currency') #}
+{% macro local_currency(entity_column) -%}
+    case {{ entity_column }}{% for e, cur in var('local_currency').items() %} when '{{ e | upper }}' then '{{ cur }}'{% endfor %} end
+{%- endmacro %}
+
 {# Fecha de SAP (TIMESTAMP a medianoche en BigQuery) a DATE #}
 {% macro sap_date(column) -%}
     cast({{ column }} as date)

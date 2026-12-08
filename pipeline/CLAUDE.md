@@ -92,6 +92,8 @@ copy .dlt\secrets.toml.example .dlt\secrets.toml   # y llenar credenciales reale
 .venv\Scripts\python.exe check_counts.py OINV JDT1                 # cuadre solo de esas tablas
 .venv\Scripts\python.exe check_content.py                          # cuadre de contenido: importes, USD, cantidades, fechas, textos, llaves
 .venv\Scripts\python.exe check_content.py JDT1                     # solo esa tabla (las revisiones están en CHECKS del script)
+.venv\Scripts\python.exe check_financials.py                       # estado de resultados de dbt (marts) vs vista XBXP de SAP, FASA
+.venv\Scripts\python.exe check_financials.py --dataset dev_marts --detail   # contra dev, con las cuentas que no cuadren
 .venv\Scripts\python.exe hana_pipeline.py --destination postgres   # solo si hiciera falta (Postgres se conserva)
 .venv\Scripts\python.exe hana_pipeline.py --test                   # solo prueba conexión a HANA y lista esquemas/tablas
 .venv\Scripts\python.exe hana_pipeline.py --incremental            # incremental de FASA (últimos 7 días + catálogos)
@@ -129,7 +131,8 @@ copy .dlt\secrets.toml.example .dlt\secrets.toml   # y llenar credenciales reale
 
 ## dbt (`pipeline/dbt/`, desde 23-nov-2026)
 Sigue `docs/guia_desarrollo.md` (secciones 3, 4, 6 y 10, Anexos B y C). Plan por etapas: 0 proyecto y conexión (hecho),
-1 fotos diarias (hecho), 2 `staging` (primer lote hecho, rama `dbt-staging`), 3 estados financieros, 4 margen por venta de FASA (Fase A), 5 Lightdash, 6 FGI y consolidado.
+1 fotos diarias (hecho), 2 `staging` (primer lote hecho), 3 estados financieros (balanza, resultados y balance hechos;
+faltan flujo y capital), 4 margen por venta de FASA (Fase A), 5 Lightdash, 6 FGI y consolidado.
 - **Instalación:** venv en ruta corta `C:\Users\ftruser16\dbt-venv` (dbt-core 1.12.7 + dbt-bigquery 1.12.4, Python 3.14; Windows
   no tiene rutas largas y pip falla en rutas profundas). Separado del venv de dlt.
 - **Correr:** siempre con `run_dbt.py`, que lee la llave de `pipeline/.dlt/secrets.toml` y la pasa por variables de entorno
@@ -166,6 +169,24 @@ Sigue `docs/guia_desarrollo.md` (secciones 3, 4, 6 y 10, Anexos B y C). Plan por
   - Pruebas: llaves únicas, líneas → encabezado, `assert_staging_row_counts` (mismas filas que el crudo por entidad) y
     `assert_journal_entries_balance` (cada asiento cuadra en local y USD). Dev 8-dic-2026: 111/111 OK.
   - Falta: compras, producción, lotes, pedidos/entregas y pagos.
+- **Estados financieros** (`models/marts/finance/`, guía 8.1 y anexo B), FASA y FGI:
+  - `int_account_hierarchy` (niveles 1 a 4 del catálogo, misma lógica que la vista del partner) e `int_general_ledger`
+    (libro mayor: renglones + cuenta + niveles + mes).
+  - `fct_trial_balance`: balanza por cuenta afectable y mes (saldo inicial, cargos, abonos, saldo final; local y USD).
+    **No usa saldos iniciales externos:** la historia de `JDT1` empieza con cada empresa (FASA dic-2025, FGI may-2026) y la
+    suma de todos los renglones de cada cuenta = `OACT.CurrTotal` / `SysTotal` (comprobado 8-dic-2026). `ref_opening_balances`
+    de la guía no hace falta; Finanzas solo valida.
+  - `fct_income_statement_monthly`: grupos 4 a 8 sin cierres (`trans_type = '-3'`), signo haber - debe. Cuadra con
+    `XBXP_DASHBOARD_EDORESULTADOS` (solo existe en FASA_PROD) por mes y cuenta, en MXN y USD: 13/13 meses (8-dic-2026).
+    Ojo con la vista: da `Saldo_MXP` como debe - haber y `Saldo_USD` como haber - debe.
+  - `fct_balance_sheet_monthly`: grupos 1 a 3 al cierre del mes + renglones de capital con el resultado sin cerrar (del
+    ejercicio en curso y de anteriores); ejercicio = año calendario en ambas (OFPR). USD al tipo de cada asiento, no al de
+    cierre (la conversión del consolidado la define Finanzas).
+  - Pruebas: `assert_trial_balance_matches_sap` (último mes = saldo de OACT), `assert_trial_balance_balances`,
+    `assert_balance_sheet_balances`, `assert_general_ledger_complete`. Dev 8-dic-2026: 141/141 OK.
+  - `check_financials.py` toma de la vista solo los asientos con TransId hasta el último cargado (HANA está en vivo).
+  - Falta: flujo de efectivo (`ref_cashflow_mapping`) y variaciones en el capital (`ref_equity_mapping`), de Finanzas;
+    `ref_account_mapping` para el consolidado FASA + FGI.
 - **Pendiente:** cuenta de servicio propia de dbt (escribe en sus datasets y lee `raw_*`); hoy usa la de dlt.
   Cuando exista: `[dbt.credentials]` en `secrets.toml` con `project_id`, `client_email` y `private_key`.
 

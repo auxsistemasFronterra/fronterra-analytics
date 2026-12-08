@@ -64,7 +64,8 @@ Estado real al 20-nov-2026:
 - dbt (`pipeline/dbt/`, desde 23-nov-2026): proyecto con targets dev/prod, fuentes de FASA y FGI, `dim_date` y las **fotos
   diarias** de inventario (`history.hist_stock_daily`) y CxC/CxP (`history.hist_open_items_daily`), primera foto el 23-nov-2026.
   Corre en prod al final de `pipeline/run_daily.ps1`. Primer lote de `staging` (`stg_sap__*`: ventas, NC, asientos, catálogos, tipos de cambio) en
-  la rama `dbt-staging` (8-dic-2026); aún no hay modelos de negocio. Detalle en `pipeline/CLAUDE.md`.
+  prod desde el 8-dic-2026. Estados financieros (`marts`: balanza, estado de resultados y balance general mensuales, FASA y
+  FGI) en la rama `dbt-estados-financieros`; el de resultados cuadra con la vista XBXP de SAP. Detalle en `pipeline/CLAUDE.md`.
 - En Postgres las tablas y columnas están en minúsculas snake_case (`DocEntry` → `doc_entry`). HANA solo es accesible desde el
   servidor Windows de la red interna.
 - La app guarda los dashboards en el esquema `dashapp`. Los dashboards actuales son **prototipos** sobre el crudo (MXN, semana de
@@ -141,7 +142,9 @@ pipeline (dlt):
 - [ ] Cuenta de servicio propia de dbt (hoy usa la de dlt); va en `secrets.toml` como `[dbt.credentials]`.
 - [ ] dbt etapa 2 (`staging`): primer lote hecho (ventas, NC, asientos, catálogos, tipos de cambio; dev 111/111 OK, 8-dic-2026);
       faltan compras, producción, lotes, pedidos/entregas y pagos.
-- [ ] dbt etapa 3 (estados financieros), 4 (margen por venta), 5 (Lightdash), 6 (FGI y consolidado).
+- [ ] dbt etapa 3 (estados financieros): balanza, resultados y balance hechos (dev 141/141, resultados = vista XBXP 13/13
+      meses, 8-dic-2026); faltan flujo y capital (mapeos de Finanzas).
+- [ ] dbt etapa 4 (margen por venta), 5 (Lightdash), 6 (FGI y consolidado).
 - [x] Verificar que dbt Core funcione con el Python del servidor (3.14): dbt-core 1.12.7 + dbt-bigquery 1.12.4 instalan e importan
       bien (17-nov-2026). Instalar el venv en una ruta corta: Windows no tiene rutas largas activadas y pip falla en rutas profundas.
 
@@ -151,9 +154,10 @@ pipeline (dbt, Fase A de la guía):
 - [ ] A2 `int_pallet_cost` (traducir el Anexo A; prueba: suma repartida = costo de la salida).
 - [ ] A3, A4, A6 `fct_sale_margin`, A7 `fct_pnl_monthly`.
 - [x] Targets de dbt `dev` y `prod` en datasets separados.
-- [ ] Estados financieros (8.1 y Anexo B): `fct_trial_balance`, `fct_income_statement_monthly`, `fct_balance_sheet_monthly`,
-      `fct_equity_changes`, `fct_cash_flow`. Bloqueos de Finanzas: saldos al 31-may-2026, `ref_cashflow_mapping`,
-      `ref_equity_mapping`, método de conversión de moneda.
+- [x] Estados financieros (8.1 y Anexo B): `fct_trial_balance`, `fct_income_statement_monthly`, `fct_balance_sheet_monthly`
+      (8-dic-2026). No hacen falta saldos al 31-may-2026: la historia de SAP está completa y cuadra con `OACT`.
+- [ ] `fct_equity_changes`, `fct_cash_flow`. Bloqueos de Finanzas: `ref_cashflow_mapping`, `ref_equity_mapping`, método de
+      conversión de moneda para el consolidado.
 - [ ] Weekly: AR – % Collected con `OINV` por vencimiento y `ORCT`/`RCT2` (definición confirmada en la guía v2).
 
 SAP (lo hace el usuario o Finanzas, guía v2 sección 14.1):
