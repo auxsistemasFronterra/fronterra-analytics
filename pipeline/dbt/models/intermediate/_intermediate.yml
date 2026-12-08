@@ -1,6 +1,53 @@
 version: 2
 
 models:
+  - name: int_account_hierarchy
+    description: >
+      Chart of accounts with levels 1 to 4 (same logic as SAP view XBXP_DASHBOARD_EDORESULTADOS), FASA and FGI.
+      Catálogo de cuentas con niveles 1 a 4 (misma lógica que la vista XBXP_DASHBOARD_EDORESULTADOS de SAP), FASA y FGI.
+    columns:
+      - name: account_key
+        description: Entity + account code / Entidad + código de cuenta
+        tests: [unique, not_null]
+      - name: account_level
+        description: Level in the catalog, 1 to 5 (5 = deepest) / Nivel en el catálogo, 1 a 5 (5 = el más profundo)
+        tests:
+          - accepted_values: {arguments: {values: [1, 2, 3, 4, 5], quote: false}}
+      - name: group_mask
+        description: Account group (1 assets ... 8 other revenues and expenses) / Grupo de la cuenta (1 activo ... 8 otros ingresos y egresos)
+      - name: group_name_es
+        description: Grupo de la cuenta en español
+      - name: group_name_en
+        description: Account group in English
+      - name: level_1_group
+        description: Level 1 ancestor name (e.g. Ingresos) / Nombre del ancestro de nivel 1 (p. ej. Ingresos)
+      - name: level_2_title
+        description: Level 2 ancestor name / Nombre del ancestro de nivel 2
+      - name: level_3_subtitle
+        description: Level 3 ancestor name / Nombre del ancestro de nivel 3
+      - name: level_4_detail
+        description: Level 4 ancestor name / Nombre del ancestro de nivel 4
+      - name: is_balance_sheet
+        description: Groups 1 to 3 (balance sheet) / Grupos 1 a 3 (balance general)
+      - name: is_income_statement
+        description: Groups 4 to 8 (income statement) / Grupos 4 a 8 (estado de resultados)
+
+  - name: int_general_ledger
+    description: >
+      General ledger: every journal entry line with its account, catalog levels and posting month.
+      Libro mayor: cada renglón de asiento con su cuenta, niveles del catálogo y mes contable.
+    columns:
+      - name: journal_line_key
+        description: Entity + TransId + Line_ID / Entidad + TransId + Line_ID
+        tests: [unique, not_null]
+      - name: posting_month
+        description: First day of the posting month / Primer día del mes contable
+        tests: [not_null]
+      - name: amount_local
+        description: Debit minus credit, local currency / Debe menos haber, moneda local
+      - name: amount_usd
+        description: Debit minus credit, USD / Debe menos haber, USD
+
   - name: int_exchange_rates_daily
     description: >
       One exchange rate per entity, currency and day with no gaps (rule 12): weekends and holidays carry the last
