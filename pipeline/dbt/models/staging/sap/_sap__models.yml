@@ -1,0 +1,250 @@
+version: 2
+
+# Staging de SAP: un modelo por concepto, FASA y FGI unidas con la columna entity. Solo limpia (nombres en inglés,
+# fechas como DATE, monedas ISO, banderas booleanas); no aplica reglas de negocio ni filtra canceladas (vienen marcadas).
+# Importes: *_local en moneda local de la entidad (MXN en FASA, USD en FGI), *_usd en moneda de sistema (USD),
+# *_fc en la moneda extranjera del documento.
+
+models:
+  - name: stg_sap__sales_invoices
+    description: >
+      A/R invoices (SAP OINV) of FASA and FGI, one row per invoice, with ship-to and bill-to country (INV12).
+      Facturas de venta (OINV de SAP) de FASA y FGI, una fila por factura, con país de envío y de facturación (INV12).
+    columns: &document_header_columns
+      - &entity
+        name: entity
+        description: Company, FASA (Mexico) or FGI (USA) / Empresa, FASA (México) o FGI (EE.UU.)
+        tests:
+          - not_null
+          - accepted_values: {arguments: {values: ['FASA', 'FGI']}}
+      - name: document_key
+        description: Entity + SAP DocEntry, unique key / Entidad + DocEntry de SAP, llave única
+        tests: [unique, not_null]
+      - name: doc_entry
+        description: SAP internal document id (DocEntry) / Identificador interno del documento en SAP (DocEntry)
+      - name: doc_num
+        description: Document number shown to users; repeats across series / Número de documento visible; se repite entre series
+      - name: series
+        description: Numbering series id (see stg_sap__numbering_series) / Serie de numeración (ver stg_sap__numbering_series)
+      - name: is_canceled
+        description: >
+          Canceled document or cancellation document (CANCELED = Y or C); neither counts as a sale.
+          Documento cancelado o documento de cancelación (CANCELED = Y o C); ninguno cuenta como venta.
+      - name: posting_date
+        description: Posting date (DocDate) / Fecha de contabilización (DocDate)
+        tests: [not_null]
+      - name: card_code
+        description: Business partner code / Código del socio de negocio
+        tests: [not_null]
+      - name: document_currency
+        description: Currency of the document, ISO code / Moneda del documento, código ISO
+      - name: total_local
+        description: Document total including tax, local currency / Total del documento con impuestos, moneda local
+      - name: total_usd
+        description: Document total including tax, USD (system currency) / Total del documento con impuestos, USD (moneda de sistema)
+      - name: tax_local
+        description: Tax (VAT) in local currency / Impuestos (IVA) en moneda local
+      - name: paid_local
+        description: Amount already collected or paid, local currency / Importe ya cobrado o pagado, moneda local
+      - name: folio_fronterra
+        description: Fronterra folio (U_FolioFronterra), FASA only / Folio Fronterra (U_FolioFronterra), solo FASA
+      - name: lot_number_raw
+        description: Lot as captured by hand (U_NumLote), FASA only; clean with rule 10 / Lote capturado a mano (U_NumLote), solo FASA; limpiar con la regla 10
+
+  - name: stg_sap__sales_invoice_lines
+    description: >
+      A/R invoice lines (SAP INV1) of FASA and FGI. Líneas de facturas de venta (INV1 de SAP) de FASA y FGI.
+    columns: &document_line_columns
+      - *entity
+      - name: document_line_key
+        description: Entity + DocEntry + LineNum, unique key / Entidad + DocEntry + LineNum, llave única
+        tests: [unique, not_null]
+      - name: document_key
+        description: Key of the document header / Llave del encabezado del documento
+        tests: [not_null]
+      - name: item_code
+        description: SAP item code / Código de artículo de SAP
+      - name: quantity
+        description: Quantity in the line's unit of measure / Cantidad en la unidad de medida de la línea
+      - name: inventory_quantity
+        description: Quantity in inventory units / Cantidad en unidades de inventario
+      - name: line_total_local
+        description: Line amount after discount and before tax, local currency / Importe de la línea después de descuento y antes de impuestos, moneda local
+      - name: line_total_usd
+        description: Line amount after discount and before tax, USD / Importe de la línea después de descuento y antes de impuestos, USD
+      - name: gross_profit_local
+        description: Gross profit computed by SAP (price minus inventory cost), local currency; reference only / Utilidad bruta calculada por SAP (precio menos costo de inventario), moneda local; solo referencia
+      - name: base_type
+        description: Object type of the source document (17 order, 15 delivery) / Tipo del documento base (17 pedido, 15 entrega)
+    tests:
+      - relationships:
+          arguments: {to: ref('stg_sap__sales_invoices'), field: document_key}
+          column_name: document_key
+
+  - name: stg_sap__credit_notes
+    description: >
+      A/R credit notes (SAP ORIN) of FASA and FGI, one row per credit note.
+      Notas de crédito de clientes (ORIN de SAP) de FASA y FGI, una fila por nota.
+    columns: *document_header_columns
+
+  - name: stg_sap__credit_note_lines
+    description: >
+      A/R credit note lines (SAP RIN1) of FASA and FGI. Líneas de notas de crédito (RIN1 de SAP) de FASA y FGI.
+    columns: *document_line_columns
+    tests:
+      - relationships:
+          arguments: {to: ref('stg_sap__credit_notes'), field: document_key}
+          column_name: document_key
+
+  - name: stg_sap__accounts
+    description: >
+      Chart of accounts (SAP OACT) of FASA and FGI. group_mask: 1 assets, 2 liabilities, 3 equity, 4 revenue, 5 costs, 6-8 expenses.
+      Catálogo de cuentas (OACT de SAP) de FASA y FGI. group_mask: 1 activo, 2 pasivo, 3 capital, 4 ingresos, 5 costos, 6-8 gastos.
+    columns:
+      - *entity
+      - name: account_key
+        description: Entity + account code / Entidad + código de cuenta
+        tests: [unique, not_null]
+      - name: account_code
+        description: SAP account code / Código de cuenta en SAP
+        tests: [not_null]
+      - name: account_name
+        description: Account name / Nombre de la cuenta
+      - name: group_mask
+        description: Account group (1 to 8) / Grupo de la cuenta (1 a 8)
+      - name: is_postable
+        description: Account accepts postings (not a title account) / La cuenta es afectable (no es de título)
+      - name: sat_grouping_code
+        description: SAT grouping code (Mexico), FASA only / Código agrupador del SAT, solo FASA
+
+  - name: stg_sap__journal_lines
+    description: >
+      Journal entry lines (SAP JDT1 with header OJDT) of FASA and FGI. Amounts are debit minus credit.
+      Renglones de asientos contables (JDT1 con su encabezado OJDT) de FASA y FGI. Importes = debe menos haber.
+    columns:
+      - *entity
+      - name: journal_line_key
+        description: Entity + TransId + Line_ID, unique key / Entidad + TransId + Line_ID, llave única
+        tests: [unique, not_null]
+      - name: trans_id
+        description: Journal entry number (TransId) / Número de asiento (TransId)
+      - name: trans_type
+        description: Object type of the source document (13 invoice, 14 credit note, 18 A/P invoice, 30 manual entry, -3 year-end closing) / Tipo del documento origen (13 factura, 14 nota de crédito, 18 factura de proveedor, 30 asiento manual, -3 cierre de ejercicio)
+      - name: is_year_end_closing
+        description: Year-end closing entry (trans_type = -3), excluded from the income statement / Asiento de cierre de ejercicio (trans_type = -3), se excluye del estado de resultados
+      - name: account_code
+        description: Account of the line / Cuenta del renglón
+        tests: [not_null]
+      - name: posting_date
+        description: Posting date / Fecha de contabilización
+        tests: [not_null]
+      - name: amount_local
+        description: Debit minus credit, local currency (MXN for FASA, USD for FGI) / Debe menos haber, moneda local (MXN en FASA, USD en FGI)
+      - name: amount_usd
+        description: Debit minus credit in USD (system currency, rate of the day) / Debe menos haber en USD (moneda de sistema, tipo de cambio del día)
+
+  - name: stg_sap__business_partners
+    description: >
+      Business partners (SAP OCRD) of FASA and FGI: customers and vendors, with group and intercompany flag.
+      Socios de negocio (OCRD de SAP) de FASA y FGI: clientes y proveedores, con grupo y marca de intercompañía.
+    columns:
+      - *entity
+      - name: business_partner_key
+        description: Entity + card code / Entidad + código de socio
+        tests: [unique, not_null]
+      - name: card_code
+        description: Business partner code / Código del socio
+      - name: card_name
+        description: Business partner name / Nombre del socio
+      - name: card_type_en
+        description: customer, vendor or lead / customer (cliente), vendor (proveedor) o lead (prospecto)
+      - name: card_type_es
+        description: cliente, proveedor o prospecto
+      - name: is_intercompany
+        description: >
+          Partner is the other group company (FASA in FGI, FGI in FASA), from ref_intercompany_partners.
+          El socio es la otra empresa del grupo (FASA en FGI, FGI en FASA), según ref_intercompany_partners.
+
+  - name: stg_sap__business_partner_addresses
+    description: >
+      Business partner addresses (SAP CRD1), used for ship-to country. Direcciones de socios (CRD1 de SAP), para el país de envío.
+    columns:
+      - *entity
+      - name: card_code
+        description: Business partner code / Código del socio
+        tests: [not_null]
+      - name: address_type
+        description: B bill-to, S ship-to / B facturar a, S enviar a
+
+  - name: stg_sap__items
+    description: >
+      Items (SAP OITM) with their group (OITB), FASA and FGI. Item codes are the same in both companies.
+      Artículos (OITM de SAP) con su grupo (OITB), FASA y FGI. Los códigos son iguales en ambas empresas.
+    columns:
+      - *entity
+      - name: item_key
+        description: Entity + item code / Entidad + código de artículo
+        tests: [unique, not_null]
+      - name: item_code
+        description: SAP item code / Código de artículo
+      - name: item_name
+        description: Item description / Descripción del artículo
+      - name: item_group_name
+        description: Item group / Grupo de artículos
+
+  - name: stg_sap__exchange_rates
+    description: >
+      Exchange rates captured in SAP (ORTT): local currency per unit of currency. Zero rates are removed.
+      Tipos de cambio capturados en SAP (ORTT): moneda local por unidad de currency. Se quitan las tasas en cero.
+    columns:
+      - *entity
+      - name: rate_date
+        description: Date of the rate / Fecha del tipo de cambio
+        tests: [not_null]
+      - name: currency
+        description: Foreign currency, ISO code / Moneda extranjera, código ISO
+      - name: rate
+        description: Units of local currency per 1 unit of currency / Unidades de moneda local por 1 unidad de currency
+        tests: [not_null]
+
+  - name: stg_sap__numbering_series
+    description: Document numbering series (SAP NNM1) / Series de numeración de documentos (NNM1 de SAP)
+    columns:
+      - *entity
+      - name: series
+        description: Series id / Identificador de la serie
+        tests: [not_null]
+      - name: series_name
+        description: Series name, e.g. FACL / Nombre de la serie, p. ej. FACL
+
+  - name: stg_sap__warehouses
+    description: Warehouses (SAP OWHS) / Almacenes (OWHS de SAP)
+    columns:
+      - *entity
+      - name: warehouse_key
+        description: Entity + warehouse code / Entidad + código de almacén
+        tests: [unique, not_null]
+
+  - name: stg_sap__projects
+    description: Projects (SAP OPRJ) / Proyectos (OPRJ de SAP)
+    columns:
+      - *entity
+      - name: project_code
+        description: Project code / Código de proyecto
+        tests: [not_null]
+
+  - name: stg_sap__cost_centers
+    description: Cost centers / distribution rules (SAP OOCR) / Centros de costo o reglas de distribución (OOCR de SAP)
+    columns:
+      - *entity
+      - name: cost_center
+        description: Cost center code / Código del centro de costo
+        tests: [not_null]
+
+  - name: stg_sap__posting_periods
+    description: Posting periods (SAP OFPR) / Periodos contables (OFPR de SAP)
+    columns:
+      - *entity
+      - name: period_start
+        description: First day of the period / Primer día del periodo
+        tests: [not_null]

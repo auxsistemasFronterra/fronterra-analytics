@@ -1,0 +1,5 @@
+entity,card_code,card_name,counterpart_entity,role
+FASA,CI-00001,FRONTERRA GROUP INC,FGI,customer
+FASA,PRO-00375,FRONTERRA GROUP INC,FGI,vendor
+FGI,CLI-00001,Fronterra Avocados,FASA,customer
+FGI,SUP-0001,Fronterra Avocados,FASA,vendor

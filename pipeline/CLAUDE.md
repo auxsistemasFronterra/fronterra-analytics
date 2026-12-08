@@ -129,7 +129,7 @@ copy .dlt\secrets.toml.example .dlt\secrets.toml   # y llenar credenciales reale
 
 ## dbt (`pipeline/dbt/`, desde 23-nov-2026)
 Sigue `docs/guia_desarrollo.md` (secciones 3, 4, 6 y 10, Anexos B y C). Plan por etapas: 0 proyecto y conexión (hecho),
-1 fotos diarias (hecho), 2 `staging`, 3 estados financieros, 4 margen por venta de FASA (Fase A), 5 Lightdash, 6 FGI y consolidado.
+1 fotos diarias (hecho), 2 `staging` (primer lote hecho, rama `dbt-staging`), 3 estados financieros, 4 margen por venta de FASA (Fase A), 5 Lightdash, 6 FGI y consolidado.
 - **Instalación:** venv en ruta corta `C:\Users\ftruser16\dbt-venv` (dbt-core 1.12.7 + dbt-bigquery 1.12.4, Python 3.14; Windows
   no tiene rutas largas y pip falla en rutas profundas). Separado del venv de dlt.
 - **Correr:** siempre con `run_dbt.py`, que lee la llave de `pipeline/.dlt/secrets.toml` y la pasa por variables de entorno
@@ -151,6 +151,21 @@ Sigue `docs/guia_desarrollo.md` (secciones 3, 4, 6 y 10, Anexos B y C). Plan por
   - Incrementales `insert_overwrite` por `snapshot_date` (fecha de México): correr varias veces el mismo día reemplaza la foto
     del día, no duplica. `full_refresh: false`: un `--full-refresh` no las borra. **Primera foto en prod: 23-nov-2026.**
     **Nunca borrar `history`**: la historia no se puede reconstruir.
+- **Staging** (`models/staging/sap/`, vistas `stg_sap__*`): un modelo por concepto con FASA y FGI unidas (`union all` por
+  `var('entities')`, columna `entity`). Solo limpia: nombres en inglés, fechas `DATE`, monedas ISO (`MXP`→MXN, `CAN`→CAD,
+  `$`→moneda local), banderas booleanas; no filtra canceladas (`is_canceled` = `CANCELED` Y o C). Llaves `<ENTIDAD>-<id>`.
+  Importes `*_local` (MXN en FASA, USD en FGI), `*_usd` (moneda de sistema), `*_fc` (moneda del documento).
+  - Primer lote: facturas y NC de venta (encabezado y líneas, macros `stg_document_header` / `stg_document_lines` en
+    `macros/sap_documents.sql`, reutilizables para compras, entregas y pedidos), cuentas, renglones de asiento
+    (`amount_* = debe - haber`), socios (sin teléfonos ni correos), direcciones, artículos, tipos de cambio, series, almacenes,
+    proyectos, centros de costo y periodos.
+  - Campos U_ que solo existen en una entidad: macro `optional_column` (NULL en la otra). `OJDT.TransType` llega como texto.
+  - Intercompañía: seed `ref_intercompany_partners` (dataset `ref`). PRO-00548 "FRONTERRA" de FASA sin confirmar, no marcado.
+  - `int_exchange_rates_daily` (regla 12): un tipo por día sin huecos (arrastra el último, `is_carried_forward`).
+    Ojo: FGI `ORTT` MXP mezcla convenciones (0.05 y 17.6); no se corrige todavía.
+  - Pruebas: llaves únicas, líneas → encabezado, `assert_staging_row_counts` (mismas filas que el crudo por entidad) y
+    `assert_journal_entries_balance` (cada asiento cuadra en local y USD). Dev 8-dic-2026: 111/111 OK.
+  - Falta: compras, producción, lotes, pedidos/entregas y pagos.
 - **Pendiente:** cuenta de servicio propia de dbt (escribe en sus datasets y lee `raw_*`); hoy usa la de dlt.
   Cuando exista: `[dbt.credentials]` en `secrets.toml` con `project_id`, `client_email` y `private_key`.
 
