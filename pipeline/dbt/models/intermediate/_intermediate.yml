@@ -1,0 +1,26 @@
+version: 2
+
+models:
+  - name: int_exchange_rates_daily
+    description: >
+      One exchange rate per entity, currency and day with no gaps (rule 12): weekends and holidays carry the last
+      available rate forward. From the first rate of each currency until today.
+      Un tipo de cambio por entidad, moneda y día, sin huecos (regla 12): fines de semana y festivos toman el último
+      disponible. Desde la primera tasa de cada moneda hasta hoy.
+    tests:
+      - unique:
+          column_name: "concat(entity, '|', currency, '|', cast(rate_date as string))"
+    columns:
+      - name: entity
+        description: Company, FASA or FGI / Empresa, FASA o FGI
+        tests: [not_null]
+      - name: rate_date
+        description: Calendar day / Día del calendario
+        tests: [not_null]
+      - name: currency
+        description: Foreign currency, ISO code / Moneda extranjera, código ISO
+      - name: rate
+        description: Units of local currency per 1 unit of currency / Unidades de moneda local por 1 unidad de currency
+        tests: [not_null]
+      - name: is_carried_forward
+        description: No rate captured that day; previous rate used / Ese día no hubo tasa; se usó la anterior

@@ -1,0 +1,21 @@
+version: 2
+
+seeds:
+  - name: ref_intercompany_partners
+    description: >
+      Business partners that are the other group company (sales and purchases between FASA and FGI), for eliminations (guide, 8).
+      Socios de negocio que son la otra empresa del grupo (ventas y compras entre FASA y FGI), para eliminaciones (guía, 8).
+      Por confirmar: FASA PRO-00548 "FRONTERRA" no está incluido.
+    config:
+      column_types: {entity: string, card_code: string, card_name: string, counterpart_entity: string, role: string}
+    columns:
+      - name: entity
+        description: Company where the partner exists / Empresa donde existe el socio
+        tests: [not_null]
+      - name: card_code
+        description: Business partner code / Código del socio
+        tests: [not_null]
+      - name: counterpart_entity
+        description: The group company the partner represents / Empresa del grupo que representa el socio
+      - name: role
+        description: customer or vendor / customer (cliente) o vendor (proveedor)
